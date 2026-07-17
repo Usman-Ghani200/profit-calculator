@@ -1,0 +1,1388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Umrah Booking Profit Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        teal: {
+                            50: '#f0fdfa',
+                            100: '#ccfbf1',
+                            200: '#99f6e4',
+                            300: '#5eead4',
+                            400: '#2dd4bf',
+                            500: '#14b8a6',
+                            600: '#0d9488',
+                            700: '#0f766e',
+                            800: '#115e59',
+                            900: '#134e4a',
+                            950: '#042f2e',
+                        },
+                    },
+                },
+            },
+        }
+    </script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        [v-cloak] { display: none; }
+        .loading-overlay {
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(4px);
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen font-sans text-gray-900">
+    <div id="app" v-cloak>
+        <!-- Loading Overlay -->
+        <div v-if="loading" class="fixed inset-0 z-[100] flex items-center justify-center loading-overlay">
+            <div class="bg-white p-8 rounded-2xl shadow-2xl flex flex-col items-center">
+                <div class="inline-block animate-spin rounded-full h-12 w-12 border-4 border-teal-700 border-t-transparent"></div>
+                <p class="mt-4 text-teal-900 font-bold tracking-wide uppercase text-xs">{{ loadingMessage }}</p>
+            </div>
+        </div>
+
+        <!-- Toast Notifications -->
+        <div class="fixed bottom-4 right-4 z-50 flex flex-col gap-2">
+            <div v-for="toast in toasts" :key="toast.id"
+                 :class="['px-6 py-3 rounded-lg shadow-lg text-white transform transition-all duration-300',
+                          toast.type === 'error' ? 'bg-red-600' : 'bg-teal-700']">
+                {{ toast.message }}
+            </div>
+        </div>
+
+        <!-- Setup Screen -->
+        <div v-if="view === 'setup'" class="min-h-screen flex items-center justify-center p-4">
+            <div class="max-w-md w-full bg-white rounded-xl shadow-xl overflow-hidden">
+                <div class="bg-teal-700 p-6 text-white">
+                    <h2 class="text-2xl font-bold">First-Time Setup</h2>
+                    <p class="text-teal-100 text-sm mt-1">Configure your Firebase database and admin account.</p>
+                </div>
+                <div class="p-6 space-y-4">
+                    <div>
+                        <label for="fb-config" class="block text-sm font-medium text-gray-700">Firebase Config</label>
+                        <textarea id="fb-config" v-model="setup.config" rows="5" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-teal-500 focus:ring-teal-500 sm:text-sm border p-2" placeholder="Paste your firebaseConfig object here..."></textarea>
+                        <p v-if="errors.config" class="mt-1 text-xs text-red-600">{{ errors.config }}</p>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label for="admin-user" class="block text-sm font-medium text-gray-700">Admin Username</label>
+                            <input id="admin-user" v-model="setup.username" type="text" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-teal-500 focus:ring-teal-500 sm:text-sm border p-2">
+                        </div>
+                        <div>
+                            <label for="admin-pass" class="block text-sm font-medium text-gray-700">Admin Password</label>
+                            <input id="admin-pass" v-model="setup.password" type="password" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-teal-500 focus:ring-teal-500 sm:text-sm border p-2">
+                        </div>
+                    </div>
+                    <p v-if="errors.setup" class="mt-1 text-xs text-red-600 text-center">{{ errors.setup }}</p>
+                    <button @click="handleSetup" class="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-teal-700 hover:bg-teal-800 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-teal-500 transition-colors">
+                        Complete Setup
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Login Screen -->
+        <div v-else-if="view === 'login'" class="min-h-screen flex items-center justify-center p-4">
+            <div class="max-w-md w-full bg-white rounded-xl shadow-xl overflow-hidden border border-gray-100">
+                <div class="bg-teal-700 p-8 text-center text-white">
+                    <h1 class="text-3xl font-bold">Umrah Tracker</h1>
+                    <p class="text-teal-100 mt-2">Sign in to manage bookings</p>
+                </div>
+                <div class="p-8">
+                    <div class="space-y-4">
+                        <div>
+                            <label for="login-user" class="block text-sm font-medium text-gray-700">Username</label>
+                            <input id="login-user" v-model="loginData.username" type="text" @keyup.enter="handleLogin" class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:border-teal-500 focus:ring-teal-500 sm:text-sm border p-3 bg-gray-50">
+                        </div>
+                        <div>
+                            <label for="login-pass" class="block text-sm font-medium text-gray-700">Password</label>
+                            <input id="login-pass" v-model="loginData.password" type="password" @keyup.enter="handleLogin" class="mt-1 block w-full rounded-lg border-gray-300 shadow-sm focus:border-teal-500 focus:ring-teal-500 sm:text-sm border p-3 bg-gray-50">
+                        </div>
+                        <div v-if="errors.login" class="bg-red-50 border-l-4 border-red-500 p-3">
+                            <p class="text-sm text-red-700">{{ errors.login }}</p>
+                        </div>
+                        <button @click="handleLogin" class="w-full bg-teal-700 hover:bg-teal-800 text-white font-bold py-3 px-4 rounded-lg transition-colors shadow-md active:transform active:scale-95">
+                            Login
+                        </button>
+                        <div class="text-center mt-6">
+                            <button @click="reconfigure" class="text-xs text-gray-500 hover:text-teal-700 underline">
+                                Reconfigure Database
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Dashboard -->
+        <div v-else-if="view === 'dashboard'" class="flex flex-col h-screen">
+            <nav class="bg-teal-700 text-white shadow-lg">
+                <div class="max-w-7xl mx-auto px-4">
+                    <div class="flex justify-between items-center h-16">
+                        <div class="flex items-center space-x-4">
+                            <span class="text-xl font-bold tracking-wider">UMRAH TRACKER</span>
+                            <div class="hidden md:flex space-x-1 ml-10">
+                                <button @click="activeTab = 'new-booking'" :class="['px-3 py-2 rounded-md text-sm font-medium', activeTab === 'new-booking' ? 'bg-teal-800 text-white' : 'text-teal-100 hover:bg-teal-600']">
+                                    New Booking
+                                </button>
+                                <button @click="activeTab = 'my-records'" :class="['px-3 py-2 rounded-md text-sm font-medium', activeTab === 'my-records' ? 'bg-teal-800 text-white' : 'text-teal-100 hover:bg-teal-600']">
+                                    My Records
+                                </button>
+                                <template v-if="currentUser.role === 'admin'">
+                                    <button @click="activeTab = 'all-bookings'" :class="['px-3 py-2 rounded-md text-sm font-medium', activeTab === 'all-bookings' ? 'bg-teal-800 text-white' : 'text-teal-100 hover:bg-teal-600']">
+                                        All Bookings
+                                    </button>
+                                    <button @click="activeTab = 'manage-users'" :class="['px-3 py-2 rounded-md text-sm font-medium', activeTab === 'manage-users' ? 'bg-teal-800 text-white' : 'text-teal-100 hover:bg-teal-600']">
+                                        Manage Users
+                                    </button>
+                                    <button @click="activeTab = 'settings'" :class="['px-3 py-2 rounded-md text-sm font-medium', activeTab === 'settings' ? 'bg-teal-800 text-white' : 'text-teal-100 hover:bg-teal-600']">
+                                        Settings
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
+                        <div class="flex items-center space-x-4">
+                            <div class="text-right mr-4 hidden sm:block">
+                                <p class="text-sm font-semibold">{{ currentUser.username }}</p>
+                                <p class="text-xs text-teal-200 capitalize">{{ currentUser.role }}</p>
+                            </div>
+                            <button @click="handleLogout" class="p-2 rounded-full hover:bg-teal-600 text-teal-100 transition-colors" title="Logout">
+                                <i class="fas fa-sign-out-alt"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </nav>
+
+            <!-- Mobile Menu -->
+            <div class="md:hidden bg-teal-800 text-white px-4 py-2 flex overflow-x-auto whitespace-nowrap scrollbar-hide">
+                <button @click="activeTab = 'new-booking'" :class="['px-3 py-1 rounded-full text-xs mr-2', activeTab === 'new-booking' ? 'bg-white text-teal-800' : 'text-teal-100']">New Booking</button>
+                <button @click="activeTab = 'my-records'" :class="['px-3 py-1 rounded-full text-xs mr-2', activeTab === 'my-records' ? 'bg-white text-teal-800' : 'text-teal-100']">My Records</button>
+                <template v-if="currentUser.role === 'admin'">
+                    <button @click="activeTab = 'all-bookings'" :class="['px-3 py-1 rounded-full text-xs mr-2', activeTab === 'all-bookings' ? 'bg-white text-teal-800' : 'text-teal-100']">All Bookings</button>
+                    <button @click="activeTab = 'manage-users'" :class="['px-3 py-1 rounded-full text-xs mr-2', activeTab === 'manage-users' ? 'bg-white text-teal-800' : 'text-teal-100']">Users</button>
+                    <button @click="activeTab = 'settings'" :class="['px-3 py-1 rounded-full text-xs mr-2', activeTab === 'settings' ? 'bg-white text-teal-800' : 'text-teal-100']">Settings</button>
+                </template>
+            </div>
+
+            <!-- Content Area -->
+            <main class="flex-1 overflow-y-auto p-4 md:p-8">
+                <div class="max-w-7xl mx-auto">
+
+                    <!-- New Booking Tab -->
+                    <div v-if="activeTab === 'new-booking'">
+                        <div v-if="isEditMode" class="mb-4 bg-amber-50 border-l-4 border-amber-400 p-3 flex items-center justify-between rounded">
+                            <p class="text-sm text-amber-800"><i class="fas fa-edit mr-2"></i> Editing booking #{{ newBooking.bookingId }}</p>
+                            <button @click="cancelEdit" class="text-xs font-bold text-amber-700 hover:underline">Cancel</button>
+                        </div>
+                        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                            <!-- Booking Form -->
+                            <div class="lg:col-span-2 space-y-6">
+                                <div class="bg-white rounded-xl shadow-md p-6 border border-gray-100">
+                                    <div class="flex justify-between items-center mb-4">
+                                        <h3 class="text-lg font-semibold text-gray-800">Booking Header</h3>
+                                    </div>
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div>
+                                            <label for="booking-id" class="block text-sm font-medium text-gray-700">Booking / Invoice Number</label>
+                                            <input id="booking-id" v-model="newBooking.bookingId" type="text" :disabled="isEditMode" placeholder="e.g. INV-1024" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-teal-500 focus:ring-teal-500 sm:text-sm border p-2 font-mono disabled:opacity-50">
+                                        </div>
+                                        <div>
+                                            <label for="booking-client" class="block text-sm font-medium text-gray-700">Client Name <span class="text-red-500">*</span></label>
+                                            <input id="booking-client" v-model="newBooking.clientName" type="text" required class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-teal-500 focus:ring-teal-500 sm:text-sm border p-2">
+                                        </div>
+                                        <div class="md:col-span-2">
+                                            <label for="booking-date" class="block text-sm font-medium text-gray-700">Booking Date</label>
+                                            <input id="booking-date" v-model="newBooking.date" type="date" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-teal-500 focus:ring-teal-500 sm:text-sm border p-2">
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="bg-white rounded-xl shadow-md p-6 border border-gray-100">
+                                    <div class="flex justify-between items-center mb-4">
+                                        <h3 class="text-lg font-semibold text-gray-800">Add Leg</h3>
+                                        <div class="flex items-center gap-2">
+                                            <span class="text-xs font-bold text-gray-500 uppercase">Text Mode</span>
+                                            <button id="toggle-text-mode" @click="textMode = !textMode" :class="['w-10 h-5 rounded-full relative transition-colors duration-200', textMode ? 'bg-teal-600' : 'bg-gray-300']">
+                                                <div :class="['absolute top-1 w-3 h-3 bg-white rounded-full transition-all duration-200', textMode ? 'left-6' : 'left-1']"></div>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div v-if="textMode" class="mb-6 animate-fadeIn">
+                                        <label for="quick-entry" class="block text-sm font-medium text-gray-700 mb-2">Paste Booking Details (Text Mode)</label>
+                                        <textarea id="quick-entry" v-model="quickEntryText" @input="handleQuickEntry" rows="6" class="w-full rounded-lg border-teal-100 bg-teal-50/30 focus:border-teal-500 focus:ring-teal-500 text-sm p-3 border" placeholder="Example:&#10;Makkah Tower&#10;check in 08 july 26&#10;check out 12 july 26&#10;1 quad room&#10;sell 850/- sr&#10;cost 800/- sr"></textarea>
+                                        <p class="text-[10px] text-teal-600 mt-1 font-medium italic"><i class="fas fa-magic mr-1"></i> Form will populate automatically as you type or paste.</p>
+                                    </div>
+
+                                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                        <div>
+                                            <label for="leg-city" class="block text-sm font-medium text-gray-700">City</label>
+                                            <select id="leg-city" v-model="currentLeg.city" @change="currentLeg.hotel = ''" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-teal-500 focus:ring-teal-500 sm:text-sm border p-2">
+                                                <option value="Makkah">Makkah</option>
+                                                <option value="Madinah">Madinah</option>
+                                            </select>
+                                        </div>
+                                        <div class="lg:col-span-2">
+                                            <label for="leg-hotel" class="block text-sm font-medium text-gray-700">Hotel</label>
+                                            <select id="leg-hotel" v-model="currentLeg.hotel" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-teal-500 focus:ring-teal-500 sm:text-sm border p-2">
+                                                <option value="" disabled>Select a hotel</option>
+                                                <option v-for="hotel in hotels[currentLeg.city]" :key="hotel" :value="hotel">{{ hotel }}</option>
+                                                <option value="Other">Other (Custom)</option>
+                                            </select>
+                                        </div>
+                                        <div v-if="currentLeg.hotel === 'Other'" class="lg:col-span-3">
+                                            <label for="leg-custom-hotel" class="block text-sm font-medium text-gray-700">Custom Hotel Name</label>
+                                            <input id="leg-custom-hotel" v-model="currentLeg.customHotel" type="text" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-teal-500 focus:ring-teal-500 sm:text-sm border p-2">
+                                        </div>
+                                        <div>
+                                            <label for="leg-checkin" class="block text-sm font-medium text-gray-700">Check-in</label>
+                                            <input id="leg-checkin" v-model="currentLeg.checkIn" type="date" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-teal-500 focus:ring-teal-500 sm:text-sm border p-2">
+                                        </div>
+                                        <div>
+                                            <label for="leg-checkout" class="block text-sm font-medium text-gray-700">Check-out</label>
+                                            <input id="leg-checkout" v-model="currentLeg.checkOut" type="date" :min="minCheckOut" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-teal-500 focus:ring-teal-500 sm:text-sm border p-2">
+                                        </div>
+                                        <div>
+                                            <label class="block text-sm font-medium text-gray-700">Nights</label>
+                                            <input :value="calculatedNights" disabled type="number" class="mt-1 block w-full rounded-md bg-gray-50 border-gray-300 sm:text-sm border p-2 font-bold text-teal-700">
+                                        </div>
+                                        <div>
+                                            <label for="leg-rooms" class="block text-sm font-medium text-gray-700">Rooms</label>
+                                            <input id="leg-rooms" v-model.number="currentLeg.rooms" type="number" min="1" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-teal-500 focus:ring-teal-500 sm:text-sm border p-2">
+                                        </div>
+                                        <div>
+                                            <label for="leg-buy" class="block text-sm font-medium text-gray-700">Buying /Night</label>
+                                            <input id="leg-buy" v-model.number="currentLeg.buyPrice" type="number" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-teal-500 focus:ring-teal-500 sm:text-sm border p-2">
+                                        </div>
+                                        <div>
+                                            <label for="leg-sell" class="block text-sm font-medium text-gray-700">Selling /Night</label>
+                                            <input id="leg-sell" v-model.number="currentLeg.sellPrice" type="number" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-teal-500 focus:ring-teal-500 sm:text-sm border p-2">
+                                        </div>
+                                        <div>
+                                            <label for="leg-extra" class="block text-sm font-medium text-gray-700">Extra Flat Cost</label>
+                                            <input id="leg-extra" v-model.number="currentLeg.extraCost" type="number" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-teal-500 focus:ring-teal-500 sm:text-sm border p-2">
+                                        </div>
+                                        <div class="lg:col-span-2 flex items-end">
+                                            <button @click="addLeg" class="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold py-2 px-4 rounded-md transition-colors flex items-center justify-center">
+                                                <i class="fas fa-plus mr-2"></i> Add to Booking
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Current Legs List -->
+                                <div v-if="newBooking.legs.length > 0" class="bg-white rounded-xl shadow-md overflow-hidden border border-gray-100">
+                                    <table class="min-w-full divide-y divide-gray-200">
+                                        <thead class="bg-gray-50">
+                                            <tr>
+                                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Hotel</th>
+                                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Stay</th>
+                                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Profit</th>
+                                                <th class="px-4 py-3"></th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-gray-200">
+                                            <tr v-for="(leg, index) in newBooking.legs" :key="index">
+                                                <td class="px-4 py-3">
+                                                    <div class="text-sm font-medium text-gray-900">{{ leg.hotel === 'Other' ? leg.customHotel : leg.hotel }}</div>
+                                                    <div class="text-xs text-gray-500">{{ leg.city }} - {{ leg.rooms }} room(s)</div>
+                                                </td>
+                                                <td class="px-4 py-3">
+                                                    <div class="text-xs text-gray-900">{{ leg.checkIn }} to {{ leg.checkOut }}</div>
+                                                    <div class="text-xs text-teal-600 font-semibold">{{ leg.nights }} nights</div>
+                                                </td>
+                                                <td class="px-4 py-3 text-sm font-bold text-teal-700">
+                                                    +{{ formatCurrency(leg.profit) }}
+                                                </td>
+                                                <td class="px-4 py-3 text-right">
+                                                    <button @click="removeLeg(index)" class="text-red-400 hover:text-red-600">
+                                                        <i class="fas fa-trash"></i>
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+
+                            <!-- Summary Sidebar -->
+                            <div class="lg:col-span-1">
+                                <div class="bg-white rounded-xl shadow-lg p-6 border-t-4 border-teal-700 sticky top-8">
+                                    <h3 class="text-xl font-bold text-gray-800 mb-6">Booking Summary</h3>
+                                    <div class="space-y-4">
+                                        <div class="flex justify-between text-gray-600">
+                                            <span>Total Legs:</span>
+                                            <span class="font-semibold">{{ newBooking.legs.length }}</span>
+                                        </div>
+                                        <div class="flex justify-between text-gray-600">
+                                            <span>Total Rooms:</span>
+                                            <span class="font-semibold">{{ totalRooms }}</span>
+                                        </div>
+                                        <div class="flex justify-between text-gray-600 border-t pt-4">
+                                            <span>Total Selling:</span>
+                                            <span class="font-semibold">{{ formatCurrency(totalSelling) }}</span>
+                                        </div>
+                                        <div class="flex justify-between text-gray-600">
+                                            <span>Total Cost:</span>
+                                            <span class="font-semibold">{{ formatCurrency(totalCost) }}</span>
+                                        </div>
+                                        <div class="flex justify-between items-center border-t pt-4">
+                                            <span class="text-lg font-bold text-gray-800">Total Profit:</span>
+                                            <span class="text-2xl font-black text-teal-700">{{ formatCurrency(totalProfit) }}</span>
+                                        </div>
+
+                                        <button @click="saveBooking" :disabled="newBooking.legs.length === 0 || !newBooking.bookingId.trim() || !newBooking.clientName.trim()" class="w-full mt-6 bg-teal-700 hover:bg-teal-800 disabled:bg-gray-300 text-white font-black py-4 rounded-xl transition-all shadow-lg flex items-center justify-center uppercase tracking-widest">
+                                            <i class="fas fa-save mr-2"></i> {{ isEditMode ? 'Update Booking' : 'Save Booking' }}
+                                        </button>
+                                        <button v-if="isEditMode" @click="cancelEdit" class="w-full mt-2 text-gray-500 hover:text-gray-700 text-xs font-bold uppercase tracking-widest">
+                                            Cancel Edit
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- My Records Tab -->
+                    <div v-else-if="activeTab === 'my-records'">
+                        <div class="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4">
+                            <h2 class="text-2xl font-bold">My Booking Records</h2>
+                            <div class="relative">
+                                <input v-model="searchQuery" type="text" placeholder="Search by booking ID or client name..." class="pl-10 pr-4 py-2 border rounded-lg focus:ring-teal-500 focus:border-teal-500 w-full md:w-64">
+                                <i class="fas fa-search absolute left-3 top-3 text-gray-400"></i>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                            <div class="bg-white p-6 rounded-xl shadow-sm border-l-4 border-teal-600">
+                                <p class="text-sm text-gray-500 uppercase font-bold tracking-wider">Total Bookings</p>
+                                <p class="text-3xl font-black text-gray-800">{{ filteredMyBookings.length }}</p>
+                            </div>
+                            <div class="bg-white p-6 rounded-xl shadow-sm border-l-4 border-teal-600">
+                                <p class="text-sm text-gray-500 uppercase font-bold tracking-wider">Total Profit</p>
+                                <p class="text-3xl font-black text-teal-700">{{ formatCurrency(myTotalProfitSum) }}</p>
+                            </div>
+                        </div>
+
+                        <div class="space-y-4">
+                            <div v-for="booking in filteredMyBookings" :key="booking.bookingKey || booking.bookingId" class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+                                <div class="p-6">
+                                    <div class="flex flex-wrap justify-between items-start mb-4 gap-4">
+                                        <div>
+                                            <div class="flex items-center gap-2">
+                                                <h3 class="text-lg font-bold text-gray-900">#{{ booking.bookingId }}</h3>
+                                                <span class="text-xs text-gray-500 px-2 py-1 bg-gray-100 rounded">{{ booking.date }}</span>
+                                            </div>
+                                            <p class="text-sm text-gray-600 mt-1" v-if="booking.clientName"><i class="fas fa-user mr-1"></i> {{ booking.clientName }}</p>
+                                        </div>
+                                        <div class="text-right">
+                                            <p class="text-xs text-gray-500 uppercase font-bold">Profit</p>
+                                            <p class="text-xl font-black text-teal-700">{{ formatCurrency(booking.totalProfit) }}</p>
+                                        </div>
+                                    </div>
+
+                                    <div class="border-t pt-4">
+                                        <div class="flex flex-wrap gap-2">
+                                            <div v-for="(leg, idx) in booking.legs" :key="idx" class="text-xs bg-teal-50 border border-teal-100 text-teal-800 px-3 py-1 rounded-full">
+                                                <span class="font-bold">{{ leg.hotel === 'Other' ? leg.customHotel : leg.hotel }}</span>
+                                                <span class="mx-1">•</span>
+                                                <span>{{ leg.nights }}n / {{ leg.rooms }}r</span>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="mt-4 flex justify-end gap-4">
+                                        <button @click="viewBooking(booking)" class="text-xs text-teal-600 hover:text-teal-800 font-medium flex items-center">
+                                            <i class="fas fa-eye mr-1"></i> View
+                                        </button>
+                                        <button @click="editBooking(booking)" class="text-xs text-amber-600 hover:text-amber-800 font-medium flex items-center">
+                                            <i class="fas fa-edit mr-1"></i> Edit
+                                        </button>
+                                        <button @click="openDeleteModal(booking)" class="text-xs text-red-500 hover:text-red-700 font-medium flex items-center">
+                                            <i class="fas fa-trash mr-1"></i> Delete
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div v-if="filteredMyBookings.length === 0" class="text-center py-12 bg-white rounded-xl border-2 border-dashed border-gray-200">
+                                <i class="fas fa-folder-open text-4xl text-gray-300 mb-4"></i>
+                                <p class="text-gray-500">No bookings found matching your search.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- All Bookings Tab (Admin) -->
+                    <div v-else-if="activeTab === 'all-bookings'">
+                        <div class="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4">
+                            <h2 class="text-2xl font-bold">All Bookings Overview</h2>
+                            <div class="flex gap-2">
+                                <input v-model="allBookingsSearch" type="text" placeholder="Search ID, User, or Client..." class="px-4 py-2 border rounded-lg focus:ring-teal-500 focus:border-teal-500 w-full md:w-64 text-sm">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+                            <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                                <p class="text-xs text-gray-500 uppercase font-bold">Total Bookings</p>
+                                <p class="text-2xl font-black text-gray-800">{{ filteredAllBookings.length }}</p>
+                            </div>
+                            <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                                <p class="text-xs text-gray-500 uppercase font-bold">Aggregate Profit</p>
+                                <p class="text-2xl font-black text-teal-700">{{ formatCurrency(allProfitSum) }}</p>
+                            </div>
+                            <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                                <p class="text-xs text-gray-500 uppercase font-bold">Total Legs</p>
+                                <p class="text-2xl font-black text-gray-800">{{ totalLegsCount }}</p>
+                            </div>
+                            <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                                <p class="text-xs text-gray-500 uppercase font-bold">Active Agents</p>
+                                <p class="text-2xl font-black text-gray-800">{{ uniqueAgentsCount }}</p>
+                            </div>
+                        </div>
+
+                        <div class="bg-white shadow-md rounded-xl overflow-hidden border border-gray-100">
+                            <table class="min-w-full divide-y divide-gray-200">
+                                <thead class="bg-gray-50">
+                                    <tr>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Booking ID</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Agent</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Client</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Legs</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Profit</th>
+                                        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Date</th>
+                                        <th class="px-6 py-3"></th>
+                                    </tr>
+                                </thead>
+                                <tbody class="bg-white divide-y divide-gray-200 text-sm">
+                                    <tr v-for="booking in filteredAllBookings" :key="(booking.user || '') + '-' + (booking.bookingKey || booking.bookingId)">
+                                        <td class="px-6 py-4 font-mono font-bold text-teal-800">#{{ booking.bookingId }}</td>
+                                        <td class="px-6 py-4">
+                                            <span class="px-2 py-1 bg-teal-50 text-teal-700 rounded-md font-medium">{{ booking.user }}</span>
+                                        </td>
+                                        <td class="px-6 py-4">{{ booking.clientName || '-' }}</td>
+                                        <td class="px-6 py-4">{{ booking.legs.length }}</td>
+                                        <td class="px-6 py-4 font-bold text-teal-700">{{ formatCurrency(booking.totalProfit) }}</td>
+                                        <td class="px-6 py-4 text-gray-500">{{ booking.date }}</td>
+                                        <td class="px-6 py-4 text-right">
+                                            <button @click="viewBooking(booking)" class="text-teal-600 hover:text-teal-800" title="View details">
+                                                <i class="fas fa-eye"></i>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            <div v-if="filteredAllBookings.length === 0" class="p-8 text-center text-gray-500">
+                                No records found.
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Manage Users Tab (Admin) -->
+                    <div v-else-if="activeTab === 'manage-users'">
+                        <div class="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4">
+                            <h2 class="text-2xl font-bold">Manage Users</h2>
+                            <button @click="openUserModal()" class="bg-teal-700 hover:bg-teal-800 text-white px-4 py-2 rounded-lg text-sm font-bold shadow-md flex items-center">
+                                <i class="fas fa-user-plus mr-2"></i> Create New User
+                            </button>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                            <div v-for="user in allUsers" :key="user.username" class="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+                                <div class="flex justify-between items-start mb-4">
+                                    <div class="flex items-center gap-3">
+                                        <div class="h-10 w-10 rounded-full bg-teal-100 text-teal-700 flex items-center justify-center font-bold">
+                                            {{ user.username.charAt(0).toUpperCase() }}
+                                        </div>
+                                        <div>
+                                            <h3 class="font-bold text-gray-900">{{ user.username }}</h3>
+                                            <span :class="['text-[10px] uppercase px-2 py-0.5 rounded-full font-bold', user.role === 'admin' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700']">
+                                                {{ user.role }}
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div class="flex gap-2">
+                                        <button @click="openUserModal(user)" class="text-gray-400 hover:text-teal-600 transition-colors">
+                                            <i class="fas fa-edit"></i>
+                                        </button>
+                                        <button @click="confirmDeleteUser(user.username)" v-if="user.username !== currentUser.username" class="text-gray-400 hover:text-red-600 transition-colors">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center justify-between mt-6">
+                                    <span :class="['text-xs font-medium px-2 py-1 rounded', user.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700']">
+                                        {{ user.status }}
+                                    </span>
+                                    <button @click="toggleUserStatus(user)" class="text-xs text-teal-700 hover:underline font-semibold">
+                                        {{ user.status === 'active' ? 'Suspend' : 'Activate' }}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- User Modal -->
+                        <div v-if="userModal.show" class="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+                            <div class="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden">
+                                <div class="bg-teal-700 p-4 text-white flex justify-between items-center">
+                                    <h3 class="font-bold">{{ userModal.isEdit ? 'Edit User' : 'Create New User' }}</h3>
+                                    <button @click="userModal.show = false"><i class="fas fa-times"></i></button>
+                                </div>
+                                <div class="p-6 space-y-4">
+                                    <div>
+                                        <label for="user-modal-username" class="block text-sm font-medium text-gray-700">Username</label>
+                                        <input id="user-modal-username" v-model="userModal.data.username" :disabled="userModal.isEdit" type="text" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-teal-500 focus:ring-teal-500 sm:text-sm border p-2 bg-gray-50 disabled:opacity-50">
+                                    </div>
+                                    <div>
+                                        <label for="user-modal-password" class="block text-sm font-medium text-gray-700">{{ userModal.isEdit ? 'New Password (leave blank to keep)' : 'Password' }}</label>
+                                        <input id="user-modal-password" v-model="userModal.data.password" type="password" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-teal-500 focus:ring-teal-500 sm:text-sm border p-2">
+                                    </div>
+                                    <div>
+                                        <label for="user-modal-role" class="block text-sm font-medium text-gray-700">Role</label>
+                                        <select id="user-modal-role" v-model="userModal.data.role" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-teal-500 focus:ring-teal-500 sm:text-sm border p-2">
+                                            <option value="user">User (Agent)</option>
+                                            <option value="admin">Admin</option>
+                                        </select>
+                                    </div>
+                                    <button @click="saveUser" class="w-full bg-teal-700 hover:bg-teal-800 text-white font-bold py-2 rounded-lg transition-colors">
+                                        {{ userModal.isEdit ? 'Update User' : 'Create User' }}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Settings Tab -->
+                    <div v-else-if="activeTab === 'settings'">
+                        <h2 class="text-2xl font-bold mb-6">Settings</h2>
+
+                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                            <!-- Profile Section -->
+                            <div class="bg-white rounded-xl shadow-md p-6 border border-gray-100">
+                                <h3 class="text-lg font-bold text-gray-800 mb-6 flex items-center">
+                                    <i class="fas fa-user-cog mr-2 text-teal-600"></i> My Profile
+                                </h3>
+                                <div class="space-y-4">
+                                    <div>
+                                        <label for="settings-username" class="block text-sm font-medium text-gray-700">Username</label>
+                                        <div class="flex gap-2 mt-1">
+                                            <input id="settings-username" v-model="settingsData.newUsername" type="text" class="block w-full rounded-md border-gray-300 shadow-sm focus:border-teal-500 focus:ring-teal-500 sm:text-sm border p-2">
+                                            <button @click="updateUsername" class="bg-teal-700 text-white px-4 py-2 rounded-md text-sm font-bold whitespace-nowrap">Change</button>
+                                        </div>
+                                        <p class="text-[10px] text-gray-500 mt-1">* Changing username will migrate all your bookings.</p>
+                                    </div>
+                                    <div class="border-t pt-4">
+                                        <label for="settings-current-password" class="block text-sm font-medium text-gray-700">Change Password</label>
+                                        <div class="space-y-2 mt-2">
+                                            <input id="settings-current-password" v-model="settingsData.currentPassword" type="password" placeholder="Current Password" class="block w-full rounded-md border-gray-300 shadow-sm focus:border-teal-500 focus:ring-teal-500 sm:text-sm border p-2">
+                                            <input id="settings-new-password" v-model="settingsData.newPassword" type="password" placeholder="New Password" class="block w-full rounded-md border-gray-300 shadow-sm focus:border-teal-500 focus:ring-teal-500 sm:text-sm border p-2">
+                                            <button @click="updatePassword" class="w-full bg-teal-700 text-white px-4 py-2 rounded-md text-sm font-bold">Update Password</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- System Section -->
+                            <div class="bg-white rounded-xl shadow-md p-6 border border-gray-100">
+                                <h3 class="text-lg font-bold text-gray-800 mb-6 flex items-center">
+                                    <i class="fas fa-database mr-2 text-teal-600"></i> System Configuration
+                                </h3>
+                                <p class="text-sm text-gray-600 mb-6">
+                                    If you need to connect to a different Firebase instance or reset the app configuration, use the button below.
+                                    <span class="text-red-600 font-bold">This will log you out immediately.</span>
+                                </p>
+                                <button @click="reconfigure" class="w-full border-2 border-teal-700 text-teal-700 hover:bg-teal-50 font-bold py-3 rounded-xl transition-colors">
+                                    Reconfigure Database
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </main>
+
+            <!-- Delete Confirmation Modal -->
+            <div v-if="deleteModal.show" class="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+                <div class="bg-white rounded-xl shadow-2xl w-full max-w-sm p-6 text-center">
+                    <div class="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl">
+                        <i class="fas fa-exclamation-triangle"></i>
+                    </div>
+                    <h3 class="text-xl font-bold mb-2">Confirm Delete</h3>
+                    <p class="text-gray-500 text-sm mb-6">Are you sure you want to delete booking #{{ deleteModal.bookingId }}? This cannot be undone.</p>
+                    <div class="flex gap-3">
+                        <button @click="deleteModal.show = false" class="flex-1 px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium">Cancel</button>
+                        <button @click="confirmDeleteBooking" class="flex-1 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium">Delete</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- View Booking Modal -->
+            <div v-if="viewModal.show" class="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+                <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden max-h-[90vh] flex flex-col">
+                    <div class="bg-teal-700 p-4 text-white flex justify-between items-center">
+                        <h3 class="font-bold">Booking Details #{{ viewModal.booking.bookingId }}</h3>
+                        <button @click="viewModal.show = false"><i class="fas fa-times"></i></button>
+                    </div>
+                    <div class="p-6 overflow-y-auto">
+                        <div class="grid grid-cols-2 gap-4 mb-6 bg-gray-50 p-4 rounded-lg">
+                            <div>
+                                <p class="text-xs font-bold text-gray-500 uppercase">Client</p>
+                                <p class="font-bold">{{ viewModal.booking.clientName || 'N/A' }}</p>
+                            </div>
+                            <div>
+                                <p class="text-xs font-bold text-gray-500 uppercase">Date</p>
+                                <p class="font-bold">{{ viewModal.booking.date }}</p>
+                            </div>
+                            <div v-if="viewModal.booking.user">
+                                <p class="text-xs font-bold text-gray-500 uppercase">Agent</p>
+                                <p class="font-bold">{{ viewModal.booking.user }}</p>
+                            </div>
+                            <div>
+                                <p class="text-xs font-bold text-gray-500 uppercase">Total Profit</p>
+                                <p class="font-bold text-teal-700">{{ formatCurrency(viewModal.booking.totalProfit) }}</p>
+                            </div>
+                        </div>
+                        <div v-for="(leg, idx) in viewModal.booking.legs" :key="idx" class="border rounded-lg p-4 mb-4">
+                            <div class="flex justify-between">
+                                <h5 class="font-bold">{{ leg.hotel === 'Other' ? leg.customHotel : leg.hotel }}</h5>
+                                <span class="text-teal-700 font-bold">{{ formatCurrency(leg.profit) }}</span>
+                            </div>
+                            <p class="text-xs text-gray-500">{{ leg.city }} • {{ leg.checkIn }} to {{ leg.checkOut }} • {{ leg.nights }}n / {{ leg.rooms }}r</p>
+                        </div>
+                    </div>
+                    <div class="p-4 border-t text-right">
+                        <button @click="viewModal.show = false" class="px-6 py-2 bg-teal-700 text-white font-bold rounded-lg">Close</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getDatabase, ref, set, get, update, remove, onValue } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+                const { createApp, ref: vRef, reactive, onMounted, computed } = Vue;
+                const DB_ROOT = 'umrah_tracker';
+                const CONFIG_KEY = 'umrah_tracker_config';
+                const LEGACY_CONFIG_KEY = 'umrah_fb_cfg';
+                const DEFAULT_FIREBASE_CONFIG = {
+                    apiKey: "AIzaSyCYjhR_DEKgdSEqVAaWUXMRiF9uPOtwE1U",
+                    authDomain: "profit-calculator-b1880.firebaseapp.com",
+                    databaseURL: "https://profit-calculator-b1880-default-rtdb.firebaseio.com",
+                    projectId: "profit-calculator-b1880",
+                    storageBucket: "profit-calculator-b1880.firebasestorage.app",
+                    messagingSenderId: "572553727228",
+                    appId: "1:572553727228:web:b1da666db72df882ee9b79",
+                    measurementId: "G-FC8Y8V2YE3"
+                };
+
+        createApp({
+            setup() {
+                const view = vRef('login');
+                const loading = vRef(false);
+                const loadingMessage = vRef('Loading...');
+                const toasts = reactive([]);
+                const currentUser = vRef(null);
+                const activeTab = vRef('new-booking');
+                const isEditMode = vRef(false);
+                const activeBooking = vRef(null);
+
+                const hotels = {
+                    'Makkah': ['Abraj Al Bait', 'Hilton Suites Makkah', 'Conrad Makkah', 'Hyatt Regency Makkah', 'Swissotel Makkah', 'Fairmont Makkah'],
+                    'Madinah': ['Anwar Al Madinah Movenpick', 'Pullman Zamzam Madinah', 'Shaza Al Madinah', 'Madinah Hilton', 'Dar Al Iman InterContinental']
+                };
+
+                const newBooking = reactive({
+                    bookingKey: '',
+                    bookingId: '',
+                    clientName: '',
+                    date: new Date().toISOString().substr(0, 10),
+                    legs: []
+                });
+
+                const currentLeg = reactive({
+                    city: 'Makkah',
+                    hotel: '',
+                    customHotel: '',
+                    checkIn: '',
+                    checkOut: '',
+                    rooms: 1,
+                    buyPrice: 0,
+                    sellPrice: 0,
+                    extraCost: 0
+                });
+
+                const textMode = vRef(false);
+                const quickEntryText = vRef('');
+
+                const myBookings = vRef([]);
+                const searchQuery = vRef('');
+
+                const allBookings = vRef([]);
+                const allBookingsSearch = vRef('');
+                const allUsers = vRef([]);
+
+                const userModal = reactive({
+                    show: false,
+                    isEdit: false,
+                    data: { username: '', password: '', role: 'user' }
+                });
+
+                const settingsData = reactive({
+                    newUsername: '',
+                    currentPassword: '',
+                    newPassword: ''
+                });
+
+                const setup = reactive({
+                    config: '',
+                    username: '',
+                    password: ''
+                });
+
+                const loginData = reactive({
+                    username: '',
+                    password: ''
+                });
+
+                const errors = reactive({
+                    config: '',
+                    setup: '',
+                    login: ''
+                });
+
+                const deleteModal = reactive({ show: false, bookingKey: null, bookingId: null });
+                const viewModal = reactive({ show: false, booking: {} });
+
+                let db = null;
+
+                const dbRef = (path) => ref(db, `${DB_ROOT}/${path}`);
+
+                const bookingKeyFromId = (id) => {
+                    const raw = String(id || '').trim();
+                    if (!raw) return 'booking-' + Date.now();
+                    return raw.replace(/[.#$\/\[\]]/g, ch => '%' + ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'));
+                };
+
+                const normalizeCity = (city) => {
+                    const value = String(city || '').toLowerCase();
+                    if (value === 'madinah' || value === 'medina') return 'Madinah';
+                    return 'Makkah';
+                };
+
+                const normalizeLeg = (leg = {}) => {
+                    const hotelName = leg.hotel || leg.hotelName || '';
+                    return {
+                        ...leg,
+                        city: normalizeCity(leg.city),
+                        hotel: hotelName || 'Other',
+                        customHotel: leg.customHotel || (hotelName === 'Other' ? '' : hotelName),
+                        checkIn: leg.checkIn || leg.checkin || '',
+                        checkOut: leg.checkOut || leg.checkout || '',
+                        rooms: Number(leg.rooms || 1),
+                        buyPrice: Number(leg.buyPrice ?? leg.buy ?? 0),
+                        sellPrice: Number(leg.sellPrice ?? leg.sell ?? 0),
+                        extraCost: Number(leg.extraCost ?? leg.extra ?? 0),
+                        nights: Number(leg.nights || 0),
+                        profit: Number(leg.profit || 0)
+                    };
+                };
+
+                const normalizeBooking = (booking = {}, key = '', username = '') => {
+                    const bookingId = String(booking.bookingId || booking.bookingNumber || key || '').trim();
+                    const createdAt = booking.createdAt || booking.savedAt || new Date().toISOString();
+                    return {
+                        ...booking,
+                        bookingKey: booking.bookingKey || key || bookingKeyFromId(bookingId),
+                        bookingId,
+                        bookingNumber: booking.bookingNumber || bookingId,
+                        clientName: booking.clientName ?? booking.client ?? '',
+                        client: booking.client ?? booking.clientName ?? '',
+                        date: booking.date || (createdAt ? createdAt.slice(0, 10) : ''),
+                        createdAt,
+                        savedAt: booking.savedAt || createdAt,
+                        user: booking.user || username,
+                        legs: Array.isArray(booking.legs) ? booking.legs.map(normalizeLeg) : [],
+                        totalProfit: Number(booking.totalProfit || 0)
+                    };
+                };
+
+                const bookingsFromSnapshotValue = (data, username) => {
+                    if (!data) return [];
+                    const entries = Array.isArray(data)
+                        ? data.map((booking, index) => [booking?.bookingKey || bookingKeyFromId(booking?.bookingId || booking?.bookingNumber || index), booking])
+                        : Object.entries(data);
+                    return entries
+                        .filter(([, booking]) => booking)
+                        .map(([key, booking]) => normalizeBooking(booking, key, username))
+                        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+                };
+
+                const showToast = (message, type = 'success') => {
+                    const id = Date.now();
+                    toasts.push({ id, message, type });
+                    setTimeout(() => {
+                        const index = toasts.findIndex(t => t.id === id);
+                        if (index > -1) toasts.splice(index, 1);
+                    }, 3000);
+                };
+
+                const initFirebase = (config) => {
+                    try {
+                        const app = initializeApp(config);
+                        db = getDatabase(app);
+                        return true;
+                    } catch (e) {
+                        console.error(e);
+                        return false;
+                    }
+                };
+
+                const handleSetup = async () => {
+                    errors.config = '';
+                    errors.setup = '';
+
+                    if (!setup.config || !setup.username || !setup.password) {
+                        errors.setup = 'All fields are required';
+                        return;
+                    }
+
+                    let config;
+                    let configStr = setup.config.trim();
+                    try {
+                        config = JSON.parse(configStr);
+                    } catch (e) {
+                        try {
+                            const match = configStr.match(/\{[\s\S]*\}/);
+                            if (match) {
+                                config = (new Function(`return ${match[0]}`))();
+                                if (typeof config !== 'object' || config === null) throw new Error();
+                            } else {
+                                throw new Error();
+                            }
+                        } catch (e2) {
+                            errors.config = 'Invalid format. Please paste the configuration object { ... }.';
+                            return;
+                        }
+                    }
+
+                    loading.value = true;
+                    loadingMessage.value = 'Initializing database...';
+
+                    if (initFirebase(config)) {
+                        try {
+                            const adminRef = dbRef('users/' + setup.username);
+                            await set(adminRef, {
+                                password: setup.password,
+                                role: 'admin',
+                                status: 'active',
+                                createdAt: new Date().toISOString()
+                            });
+
+                            localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
+                            showToast('Setup successful!');
+                            view.value = 'login';
+                        } catch (e) {
+                            errors.setup = 'Failed to write to database. Check your config and rules.';
+                        }
+                    } else {
+                        errors.setup = 'Failed to initialize Firebase with provided config.';
+                    }
+                    loading.value = false;
+                };
+
+                onMounted(() => {
+                    const savedConfig = localStorage.getItem(CONFIG_KEY) || localStorage.getItem(LEGACY_CONFIG_KEY) || JSON.stringify(DEFAULT_FIREBASE_CONFIG);
+                    if (!savedConfig) {
+                        view.value = 'setup';
+                    } else {
+                        try {
+                            initFirebase(JSON.parse(savedConfig));
+                            localStorage.setItem(CONFIG_KEY, savedConfig);
+                            view.value = 'login';
+                        } catch (e) {
+                            view.value = 'setup';
+                        }
+                    }
+                });
+
+                const handleLogin = async () => {
+                    errors.login = '';
+                    if (!loginData.username || !loginData.password) {
+                        errors.login = 'Username and password are required';
+                        return;
+                    }
+
+                    loading.value = true;
+                    loadingMessage.value = 'Authenticating...';
+
+                    try {
+                        const userSnapshot = await get(dbRef('users/' + loginData.username));
+                        if (userSnapshot.exists()) {
+                            const userData = userSnapshot.val();
+                            if (userData.status === 'suspended') {
+                                errors.login = 'Your account has been suspended.';
+                            } else if (userData.password === loginData.password) {
+                                currentUser.value = {
+                                    username: loginData.username,
+                                    ...userData
+                                };
+                                showToast('Welcome back, ' + loginData.username + '!');
+                                view.value = 'dashboard';
+                                settingsData.newUsername = loginData.username;
+                                fetchMyBookings();
+                                fetchAllData();
+                            } else {
+                                errors.login = 'Invalid password.';
+                            }
+                        } else {
+                            errors.login = 'User does not exist.';
+                        }
+                    } catch (e) {
+                        console.error(e);
+                        errors.login = 'Login failed. Check your connection.';
+                    }
+                    loading.value = false;
+                };
+
+                const reconfigure = () => {
+                    if (confirm('Are you sure you want to reconfigure the database? This will clear current session and config.')) {
+                        localStorage.removeItem(CONFIG_KEY);
+                        localStorage.removeItem(LEGACY_CONFIG_KEY);
+                        window.location.reload();
+                    }
+                };
+
+                const calculatedNights = computed(() => {
+                    if (!currentLeg.checkIn || !currentLeg.checkOut) return 0;
+                    const start = new Date(currentLeg.checkIn);
+                    const end = new Date(currentLeg.checkOut);
+                    const diff = Math.ceil((end - start) / (1000 * 60 * 60 * 24));
+                    return diff > 0 ? diff : 0;
+                });
+
+                const minCheckOut = computed(() => {
+                    if (!currentLeg.checkIn) return '';
+                    const date = new Date(currentLeg.checkIn);
+                    date.setDate(date.getDate() + 1);
+                    return date.toISOString().substr(0, 10);
+                });
+
+                const totalProfit = computed(() => newBooking.legs.reduce((sum, leg) => sum + leg.profit, 0));
+                const totalSelling = computed(() => newBooking.legs.reduce((sum, leg) => sum + (leg.sellPrice * leg.nights * leg.rooms), 0));
+                const totalCost = computed(() => newBooking.legs.reduce((sum, leg) => sum + (leg.buyPrice * leg.nights * leg.rooms + leg.extraCost), 0));
+                const totalRooms = computed(() => newBooking.legs.reduce((sum, leg) => sum + leg.rooms, 0));
+
+                const filteredMyBookings = computed(() => {
+                    if (!searchQuery.value) return myBookings.value;
+                    const q = searchQuery.value.toLowerCase();
+                    return myBookings.value.filter(b =>
+                        b.bookingId.toLowerCase().includes(q) ||
+                        (b.clientName || '').toLowerCase().includes(q)
+                    );
+                });
+
+                const myTotalProfitSum = computed(() => filteredMyBookings.value.reduce((sum, b) => sum + (b.totalProfit || 0), 0));
+
+                const fetchMyBookings = async () => {
+                    if (!currentUser.value) return;
+                    const bookingsRef = dbRef(`bookings/${currentUser.value.username}`);
+                    onValue(bookingsRef, (snapshot) => {
+                        myBookings.value = bookingsFromSnapshotValue(snapshot.val(), currentUser.value.username);
+                    });
+                };
+
+                const handleQuickEntry = () => {
+                    const text = quickEntryText.value.toLowerCase();
+
+                    // City detection
+                    if (text.includes('madinah') || text.includes('medina')) {
+                        currentLeg.city = 'Madinah';
+                    } else if (text.includes('makkah') || text.includes('mecca')) {
+                        currentLeg.city = 'Makkah';
+                    }
+
+                    // Hotel detection (simplified)
+                    const lines = quickEntryText.value.split('\n');
+                    if (lines.length > 0 && lines[0].trim().length > 3) {
+                        const firstLine = lines[0].trim();
+                        let matched = false;
+                        for (const city in hotels) {
+                            for (const h of hotels[city]) {
+                                if (firstLine.toLowerCase().includes(h.toLowerCase())) {
+                                    currentLeg.city = city;
+                                    currentLeg.hotel = h;
+                                    matched = true;
+                                    break;
+                                }
+                            }
+                            if (matched) break;
+                        }
+                        if (!matched) {
+                            currentLeg.hotel = 'Other';
+                            currentLeg.customHotel = firstLine;
+                        }
+                    }
+
+                    // Date parsing helper
+                    const parseDateStr = (str) => {
+                        if (!str) return '';
+                        const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+                        const parts = str.match(/(\d{1,2})\s*([a-z]+)\s*(\d{2,4})/i);
+                        if (parts) {
+                            const day = parts[1].padStart(2, '0');
+                            const monthIdx = months.findIndex(m => parts[2].toLowerCase().startsWith(m));
+                            const year = parts[3].length === 2 ? '20' + parts[3] : parts[3];
+                            if (monthIdx !== -1) {
+                                return `${year}-${(monthIdx + 1).toString().padStart(2, '0')}-${day}`;
+                            }
+                        }
+                        return '';
+                    };
+
+                    // Extract check-in/out
+                    const checkInMatch = text.match(/check\s*in[:\s]*([\d\s\w]+)/i);
+                    const checkOutMatch = text.match(/check\s*out[:\s]*([\d\s\w]+)/i);
+                    if (checkInMatch) currentLeg.checkIn = parseDateStr(checkInMatch[1]);
+                    if (checkOutMatch) currentLeg.checkOut = parseDateStr(checkOutMatch[1]);
+
+                    // Rooms
+                    const roomMatch = text.match(/(\d+)\s*(quad|triple|double|twin|single|room)/i);
+                    if (roomMatch) currentLeg.rooms = parseInt(roomMatch[1]);
+
+                    // Prices
+                    const sellMatch = text.match(/sell[:\s]*(\d+)/i);
+                    const costMatch = text.match(/cost[:\s]*(\d+)/i);
+                    if (sellMatch) currentLeg.sellPrice = parseInt(sellMatch[1]);
+                    if (costMatch) currentLeg.buyPrice = parseInt(costMatch[1]);
+                };
+
+                const addLeg = () => {
+                    const nights = calculatedNights.value;
+                    if (nights <= 0) {
+                        showToast('Check-out must be after Check-in', 'error');
+                        return;
+                    }
+                    if (!currentLeg.hotel) {
+                        showToast('Please select a hotel', 'error');
+                        return;
+                    }
+
+                    const profit = (currentLeg.sellPrice * nights * currentLeg.rooms) - (currentLeg.buyPrice * nights * currentLeg.rooms + currentLeg.extraCost);
+
+                    newBooking.legs.push({
+                        ...JSON.parse(JSON.stringify(currentLeg)),
+                        nights,
+                        profit
+                    });
+
+                    // Reset leg form
+                    currentLeg.hotel = '';
+                    currentLeg.customHotel = '';
+                    currentLeg.checkIn = '';
+                    currentLeg.checkOut = '';
+                    currentLeg.rooms = 1;
+                    currentLeg.buyPrice = 0;
+                    currentLeg.sellPrice = 0;
+                    currentLeg.extraCost = 0;
+                    quickEntryText.value = '';
+                };
+
+                const removeLeg = (index) => {
+                    newBooking.legs.splice(index, 1);
+                };
+
+                const resetBookingForm = () => {
+                    newBooking.bookingKey = '';
+                    newBooking.bookingId = '';
+                    newBooking.clientName = '';
+                    newBooking.date = new Date().toISOString().substr(0, 10);
+                    newBooking.legs = [];
+                    isEditMode.value = false;
+                    activeBooking.value = null;
+                };
+
+                const editBooking = (booking) => {
+                    Object.assign(newBooking, JSON.parse(JSON.stringify(booking)));
+                    isEditMode.value = true;
+                    activeBooking.value = booking;
+                    activeTab.value = 'new-booking';
+                };
+
+                const cancelEdit = () => {
+                    resetBookingForm();
+                };
+
+                const viewBooking = (booking) => {
+                    viewModal.booking = booking;
+                    viewModal.show = true;
+                };
+
+                const openDeleteModal = (booking) => {
+                    deleteModal.bookingKey = booking.bookingKey || bookingKeyFromId(booking.bookingId);
+                    deleteModal.bookingId = booking.bookingId;
+                    deleteModal.show = true;
+                };
+
+                const confirmDeleteBooking = async () => {
+                    try {
+                        await remove(dbRef(`bookings/${currentUser.value.username}/${deleteModal.bookingKey}`));
+                        showToast('Booking deleted.');
+                    } catch (e) {
+                        showToast('Failed to delete booking', 'error');
+                    }
+                    deleteModal.show = false;
+                    deleteModal.bookingKey = null;
+                    deleteModal.bookingId = null;
+                };
+
+                const saveBooking = async () => {
+                    if (!newBooking.bookingId || !newBooking.bookingId.trim()) {
+                        showToast('Please enter a booking / invoice number', 'error');
+                        return;
+                    }
+                    if (!newBooking.clientName || !newBooking.clientName.trim()) {
+                        showToast('Client name is required', 'error');
+                        return;
+                    }
+
+                    if (!isEditMode.value) {
+                        loading.value = true;
+                        loadingMessage.value = 'Checking booking number...';
+                        try {
+                            const bookingKey = bookingKeyFromId(newBooking.bookingId);
+                            const existing = await get(dbRef(`bookings/${currentUser.value.username}/${bookingKey}`));
+                            if (existing.exists()) {
+                                showToast('That booking number is already in use', 'error');
+                                loading.value = false;
+                                return;
+                            }
+                        } catch (e) {
+                            showToast('Could not verify booking number', 'error');
+                            loading.value = false;
+                            return;
+                        }
+                    }
+
+                    loading.value = true;
+                    loadingMessage.value = isEditMode.value ? 'Updating booking...' : 'Saving booking...';
+                    try {
+                        const bookingKey = isEditMode.value
+                            ? (activeBooking.value?.bookingKey || bookingKeyFromId(newBooking.bookingId))
+                            : bookingKeyFromId(newBooking.bookingId);
+                        const bookingData = {
+                            ...JSON.parse(JSON.stringify(newBooking)),
+                            bookingKey,
+                            bookingNumber: newBooking.bookingId,
+                            client: newBooking.clientName,
+                            totalProfit: totalProfit.value,
+                            user: currentUser.value.username,
+                            createdAt: (isEditMode.value && activeBooking.value?.createdAt) || new Date().toISOString()
+                        };
+                        const bookingRef = dbRef(`bookings/${currentUser.value.username}/${bookingKey}`);
+                        await set(bookingRef, bookingData);
+
+                        showToast(isEditMode.value ? 'Booking updated successfully!' : 'Booking saved successfully!');
+
+                        resetBookingForm();
+                        activeTab.value = 'my-records';
+                        fetchMyBookings();
+                    } catch (e) {
+                        console.error(e);
+                        showToast('Failed to save booking', 'error');
+                    }
+                    loading.value = false;
+                };
+
+                const formatCurrency = (val) => {
+                    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'SAR' }).format(val || 0);
+                };
+
+                // Admin Logic
+                const filteredAllBookings = computed(() => {
+                    if (!allBookingsSearch.value) return allBookings.value;
+                    const q = allBookingsSearch.value.toLowerCase();
+                    return allBookings.value.filter(b =>
+                        b.bookingId.toLowerCase().includes(q) ||
+                        b.user.toLowerCase().includes(q) ||
+                        (b.clientName || '').toLowerCase().includes(q)
+                    );
+                });
+
+                const allProfitSum = computed(() => filteredAllBookings.value.reduce((sum, b) => sum + (b.totalProfit || 0), 0));
+                const totalLegsCount = computed(() => filteredAllBookings.value.reduce((sum, b) => sum + b.legs.length, 0));
+                const uniqueAgentsCount = computed(() => new Set(filteredAllBookings.value.map(b => b.user)).size);
+
+                const fetchAllData = () => {
+                    if (currentUser.value?.role !== 'admin') return;
+
+                    onValue(dbRef('bookings'), (snapshot) => {
+                        const data = snapshot.val();
+                        const flat = [];
+                        if (data) {
+                            Object.entries(data).forEach(([username, userBookings]) => {
+                                bookingsFromSnapshotValue(userBookings, username).forEach(b => flat.push(b));
+                            });
+                        }
+                        allBookings.value = flat.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+                    });
+
+                    onValue(dbRef('users'), (snapshot) => {
+                        const data = snapshot.val();
+                        if (data) {
+                            allUsers.value = Object.entries(data).map(([username, val]) => ({ username, ...val }));
+                        }
+                    });
+                };
+
+                const openUserModal = (user = null) => {
+                    if (user) {
+                        userModal.isEdit = true;
+                        userModal.data = { ...user, password: '' };
+                    } else {
+                        userModal.isEdit = false;
+                        userModal.data = { username: '', password: '', role: 'user' };
+                    }
+                    userModal.show = true;
+                };
+
+                const saveUser = async () => {
+                    const { username, password, role } = userModal.data;
+                    if (!username || (!userModal.isEdit && !password)) {
+                        showToast('Username and password are required', 'error');
+                        return;
+                    }
+
+                    try {
+                        const userRef = dbRef('users/' + username);
+                        const updates = { role };
+                        if (password) updates.password = password;
+                        if (!userModal.isEdit) {
+                            updates.status = 'active';
+                            updates.createdAt = new Date().toISOString();
+                        }
+
+                        await update(userRef, updates);
+                        showToast(`User ${userModal.isEdit ? 'updated' : 'created'} successfully`);
+                        userModal.show = false;
+                    } catch (e) {
+                        showToast('Operation failed', 'error');
+                    }
+                };
+
+                const toggleUserStatus = async (user) => {
+                    const newStatus = user.status === 'active' ? 'suspended' : 'active';
+                    try {
+                        await update(dbRef('users/' + user.username), { status: newStatus });
+                        showToast(`User ${newStatus}`);
+                    } catch (e) {
+                        showToast('Operation failed', 'error');
+                    }
+                };
+
+                const confirmDeleteUser = async (username) => {
+                    if (confirm(`Are you sure you want to delete user ${username}? All their data will remain but they cannot login.`)) {
+                        try {
+                            await remove(dbRef('users/' + username));
+                            showToast('User deleted');
+                        } catch (e) {
+                            showToast('Operation failed', 'error');
+                        }
+                    }
+                };
+
+                const updateUsername = async () => {
+                    const newUsername = settingsData.newUsername;
+                    const oldUsername = currentUser.value.username;
+                    if (!newUsername || newUsername === oldUsername) return;
+
+                    if (confirm(`Are you sure? This will migrate all bookings from "${oldUsername}" to "${newUsername}".`)) {
+                        loading.value = true;
+                        try {
+                            const check = await get(dbRef('users/' + newUsername));
+                            if (check.exists()) {
+                                showToast('Username already taken', 'error');
+                                loading.value = false;
+                                return;
+                            }
+
+                            const userData = (await get(dbRef('users/' + oldUsername))).val();
+                            await set(dbRef('users/' + newUsername), userData);
+
+                            const bookings = (await get(dbRef('bookings/' + oldUsername))).val();
+                            if (bookings) {
+                                Object.keys(bookings).forEach(bid => bookings[bid].user = newUsername);
+                                await set(dbRef('bookings/' + newUsername), bookings);
+                                await remove(dbRef('bookings/' + oldUsername));
+                            }
+
+                            await remove(dbRef('users/' + oldUsername));
+
+                            showToast('Username updated! Please log in again.');
+                            handleLogout();
+                        } catch (e) {
+                            showToast('Migration failed', 'error');
+                        }
+                        loading.value = false;
+                    }
+                };
+
+                const updatePassword = async () => {
+                    const { currentPassword, newPassword } = settingsData;
+                    if (!currentPassword || !newPassword) {
+                        showToast('Both password fields are required', 'error');
+                        return;
+                    }
+
+                    if (currentPassword !== currentUser.value.password) {
+                        showToast('Current password incorrect', 'error');
+                        return;
+                    }
+
+                    try {
+                        await update(dbRef('users/' + currentUser.value.username), { password: newPassword });
+                        showToast('Password updated successfully');
+                        currentUser.value.password = newPassword;
+                        settingsData.currentPassword = '';
+                        settingsData.newPassword = '';
+                    } catch (e) {
+                        showToast('Update failed', 'error');
+                    }
+                };
+
+                const handleLogout = () => {
+                    currentUser.value = null;
+                    view.value = 'login';
+                    resetBookingForm();
+                    activeTab.value = 'new-booking';
+                    showToast('Logged out successfully.');
+                };
+
+                return {
+                    view, loading, loadingMessage, toasts, currentUser, activeTab,
+                    setup, loginData, errors, handleSetup, handleLogin, reconfigure, handleLogout,
+                    hotels, newBooking, currentLeg, textMode, quickEntryText, handleQuickEntry, calculatedNights, minCheckOut,
+                    totalProfit, totalSelling, totalCost, totalRooms,
+                    addLeg, removeLeg, saveBooking, formatCurrency,
+                    myBookings, searchQuery, filteredMyBookings, myTotalProfitSum,
+                    openDeleteModal, confirmDeleteBooking, deleteModal,
+                    viewBooking, viewModal, editBooking, cancelEdit, isEditMode,
+                    allBookings, allBookingsSearch, allUsers, userModal,
+                    filteredAllBookings, allProfitSum, totalLegsCount, uniqueAgentsCount,
+                    openUserModal, saveUser, toggleUserStatus, confirmDeleteUser,
+                    settingsData, updateUsername, updatePassword
+                }
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
